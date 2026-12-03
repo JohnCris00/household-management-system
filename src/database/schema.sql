@@ -8,3 +8,16 @@ create table member(
   full_name text not null, email text not null unique,
   role text not null default 'member' check (role in ('owner','member')),
   password_hash text);
+create table expense(
+  expense_id bigint generated always as identity primary key,
+  paid_by bigint not null references member,
+  category text not null, description text default '',
+  total_amount numeric(12,2) not null check (total_amount > 0),
+  expense_date date not null default current_date);
+create table expense_split(
+  split_id bigint generated always as identity primary key,
+  expense_id bigint not null references expense on delete cascade,
+  member_id bigint not null references member,
+  amount_owed numeric(12,2) not null check (amount_owed >= 0),
+  is_settled boolean not null default false,
+  unique (expense_id, member_id));
