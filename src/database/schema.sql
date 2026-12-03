@@ -34,3 +34,10 @@ create table inventory_item(
   name text not null, quantity int not null default 0 check (quantity >= 0),
   unit text default 'pcs', location text default '',
   reorder_level int not null default 1);
+create table restock(
+  restock_id bigint generated always as identity primary key,
+  item_id bigint not null references inventory_item on delete cascade,
+  expense_id bigint references expense,
+  qty_added int not null check (qty_added > 0),
+  restock_date date not null default current_date);
+
