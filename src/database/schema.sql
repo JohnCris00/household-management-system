@@ -41,3 +41,11 @@ create table restock(
   qty_added int not null check (qty_added > 0),
   restock_date date not null default current_date);
 
+create table expense_comment(
+  comment_id bigint generated always as identity primary key,
+  expense_id bigint not null references expense on delete cascade,
+  member_id bigint not null references member,
+  body text not null check (char_length(body) between 1 and 500),
+  is_concern boolean not null default false,
+  created_at timestamptz not null default now());
+
