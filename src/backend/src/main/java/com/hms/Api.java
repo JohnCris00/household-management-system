@@ -189,4 +189,44 @@ public class Api {
         return Map.of("ok", true);
     }
 
+    // ---------- INV-01..03 ----------
+    @GetMapping("/households/{hid}/items")
+    public List<Map<String, Object>> items(@PathVariable long hid) {
+        return db.queryForList("select *, (quantity <= reorder_level) as low_stock from inventory_item where household_id=? order by name", hid);
+    }
+
+    @PostMapping("/households/{hid}/items")
+    public Map<String, Object> addItem(@PathVariable long hid, @RequestBody Map<String, Object> b) {
+        Long id = db.queryForObject("insert into inventory_item(household_id,name,quantity,unit,location,reorder_level) values(?,?,?,?,?,?) returning item_id",
+            Long.class, hid, str(b.get("name")), (int) lng(b.get("quantity")), String.valueOf(b.getOrDefault("unit", "pcs")),
+            String.valueOf(b.getOrDefault("location", "")), (int) lng(b.get("reorderLevel")));
+        return Map.of("item_id", id);
+    }
+
+    @PutMapping("/items/{id}")
+    public Map<String, Object> editItem(@PathVariable long id, @RequestBody Map<String, Object> b) {
+        db.update("update inventory_item set name=?, quantity=?, unit=?, location=?, reorder_level=? where item_id=?",
+            str(b.get("name")), (int) lng(b.get("quantity")), String.valueOf(b.get("unit")), String.valueOf(b.get("location")), (int) lng(b.get("reorderLevel")), id);
+        return Map.of("ok", true);
+    }
+
+    @PostMapping("/items/{id}/restock") @Transactional
+    public Map<String, Object> restock(@PathVariable long id, @RequestBody Map<String, Object> b) {
+        int qty = (int) lng(b.get("qtyAdded"));
+        if (qty <= 0) throw bad("Quantity added must be greater than 0");
+        Object ex = b.get("expenseId"); Long eid = (ex == null || ex.toString().isBlank()) ? null : lng(ex);
+        if (eid != null && db.queryForObject("select count(*) from expense e join member m on m.member_id=e.paid_by "
+                + "join inventory_item i on i.household_id=m.household_id where e.expense_id=? and i.item_id=?", Integer.class, eid, id) == 0)
+            throw bad("Linked expense not found in this household");
+        db.update("insert into restock(item_id,expense_id,qty_added) values(?,?,?)", id, eid, qty);
+        db.update("update inventory_item set quantity=quantity+? where item_id=?", qty, id);
+        return Map.of("ok", true);
+    }
+
+    @GetMapping("/households/{hid}/restocks")
+    public List<Map<String, Object>> restocks(@PathVariable long hid) {
+        return db.queryForList("select r.*, i.name item_name from restock r join inventory_item i on i.item_id=r.item_id "
+            + "where i.household_id=? order by r.restock_id desc limit 20", hid);
+    }
+
 }
