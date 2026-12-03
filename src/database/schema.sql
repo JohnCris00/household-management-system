@@ -21,3 +21,10 @@ create table expense_split(
   amount_owed numeric(12,2) not null check (amount_owed >= 0),
   is_settled boolean not null default false,
   unique (expense_id, member_id));
+create table chore(
+  chore_id bigint generated always as identity primary key,
+  title text not null,
+  assigned_to bigint not null references member,
+  verified_by bigint references member,
+  due_date date not null,
+  status text not null default 'Pending' check (status in ('Pending','Done','Verified')));
