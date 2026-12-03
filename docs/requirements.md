@@ -66,6 +66,12 @@ All **Must** features: PLT-01, ACC-01, ACC-02, EXP-01, EXP-03, EXP-04, CHR-01, C
 - **Acceptance criteria:** Marking a split sets is_settled = true; balance view shows net owed per member pair.
 - **Dependencies:** EXP-03
 
+### EXP-05 - Comment on an expense (Should)
+- **Epic:** Expenses
+- **User story:** As a member or owner, I want to comment on an expense so that I can raise a concern about a bill or my split without confronting anyone in person.
+- **Acceptance criteria:** Any household member can post a comment (1-500 characters) on an expense; comments show author, role and time; a comment can be flagged as a concern; the expenses list shows the comment and concern counts; only the author can delete their own comment; members outside the household cannot comment.
+- **Dependencies:** EXP-03
+
 ### CHR-01 - Create and assign a chore (Must)
 - **Epic:** Chores
 - **User story:** As a member, I want to create a chore with an assignee and due date so that responsibility is clear.

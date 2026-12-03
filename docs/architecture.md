@@ -1,6 +1,6 @@
 # Architecture
 
-A web application backed by a relational database. TODO: add the chosen front end, back end and hosting once decided.
+A web application backed by a relational database. React front end (`src/frontend`) calls a Spring Boot REST API (`src/backend`), which talks to a Supabase PostgreSQL database (`src/database/schema.sql`). Row Level Security is enabled with no policies, so only the backend can read or write data. Flow: React -> Controller -> JdbcTemplate -> Supabase.
 
 ## Data model (from the HMS ERD)
 | Table | Key fields | Relationships |
@@ -14,6 +14,6 @@ A web application backed by a relational database. TODO: add the chosen front en
 | Restock | restock_id (PK), item_id (FK), expense_id (FK, optional), qty_added, restock_date | optionally linked to an expense |
 
 ## Folders
-- `src/` application code
+- `src/backend` Spring Boot API, `src/frontend` React app, `src/database` SQL schema and seed
 - `tests/` automated and manual test cases
 - `docs/` project documents
