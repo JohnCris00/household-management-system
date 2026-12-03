@@ -80,4 +80,31 @@ const equalSplit = (total, ids) => {
   ids.forEach((id, i) => { out[id] = ((base + (i === 0 ? cents - base * n : 0)) / 100).toFixed(2) }); return out
 }
 
+function AddExpense({ me, mem, onDone }) {
+  const [f, setF] = useState({ description: '', category: CATS[0], total: '', date: today(), paidBy: me.member_id })
+  const [sel, setSel] = useState(() => mem.map(m => m.member_id)), [manual, setManual] = useState(null)
+  const amounts = manual || equalSplit(f.total, sel)
+  const assigned = sel.reduce((s, id) => s + Math.round(Number(amounts[id] || 0) * 100), 0), totalC = Math.round(Number(f.total || 0) * 100)
+  const match = totalC > 0 && assigned === totalC
+  const toggle = id => { setSel(sel.includes(id) ? sel.filter(x => x !== id) : [...sel, id]); setManual(null) }
+  const save = () => run(() => api('/expenses', 'POST', { paidBy: f.paidBy, category: f.category, description: f.description, totalAmount: f.total, expenseDate: f.date,
+    splits: sel.map(id => ({ memberId: id, amountOwed: amounts[id] })) }), onDone)
+  return (<>
+    <PageHeader title="Add Expense" sub="Record a new shared bill and split it" />
+    <div className="card pad">
+      <div className="frow">{field('Description', <input value={f.description} onChange={e => setF({ ...f, description: e.target.value })} placeholder="Weekly groceries" />)}
+        {field('Category', <select value={f.category} onChange={e => setF({ ...f, category: e.target.value })}>{CATS.map(c => <option key={c}>{c}</option>)}</select>)}</div>
+      <div className="frow">{field('Total amount (₱)', <input type="number" step="0.01" min="0.01" value={f.total} onChange={e => { setF({ ...f, total: e.target.value }); setManual(null) }} />)}
+        {field('Expense date', <input type="date" value={f.date} onChange={e => setF({ ...f, date: e.target.value })} />)}</div>
+      <div className="frow">{field('Paid by', <select value={f.paidBy} onChange={e => setF({ ...f, paidBy: e.target.value })}>{mem.map(m => <option key={m.member_id} value={m.member_id}>{m.full_name}</option>)}</select>)}<span /></div>
+    </div>
+    <div className="card tbl"><table><thead><tr><th>Split among</th><th className="num">Amount owed (₱)</th></tr></thead><tbody>
+      {mem.map(m => <tr key={m.member_id}><td><label className="splitrow"><input type="checkbox" checked={sel.includes(m.member_id)} onChange={() => toggle(m.member_id)} />{m.full_name}{String(m.member_id) === String(f.paidBy) && ' (payer)'}</label></td>
+        <td className="num"><input className="amt" type="number" step="0.01" disabled={!sel.includes(m.member_id)} value={sel.includes(m.member_id) ? amounts[m.member_id] ?? '' : ''}
+          onChange={e => setManual({ ...amounts, [m.member_id]: e.target.value })} /></td></tr>)}</tbody></table></div>
+    <div className={'banner ' + (match ? 'ok' : 'bad')}>{match ? '✓ ' : '✕ '}Assigned {money(assigned / 100)} of {money(totalC / 100)}{!match && ' — splits must add up to the total'}</div>
+    <div className="acts"><button className="btn out" onClick={() => setManual(null)}>Split equally</button>
+      <button className="btn" disabled={!match} onClick={save}>Save expense</button><button className="btn out" onClick={() => onDone(false)}>Cancel</button></div></>)
+}
+
 export default function App() { return <main className="shell">Household Management System</main> }
