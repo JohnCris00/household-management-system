@@ -51,16 +51,47 @@ See `docs/requirements.md` for user stories and acceptance criteria.
 College of Computer Studies, Department of Information Technology, Cebu Institute of Technology - University.
 
 ## Setup
-1. Clone the repo: `git clone <repo-url>` and `cd hms`
-2. Copy `.env.example` to `.env` and fill in your own values (never commit `.env`).
-3. Database: in Supabase open **SQL Editor**, paste `src/database/schema.sql`, run it. (If you ran an older schema before the comments feature, run `src/database/002_expense_comments.sql` once instead.)
-4. Backend: set the `.env` values as environment variables (`DB_URL`, `DB_USER`, `DB_PASSWORD`), then `cd src/backend && mvn spring-boot:run` (runs on :8080).
-5. Frontend: `cd src/frontend && npm install && npm run dev` (runs on :5173).
-6. Log in with the seeded demo account `francis@hms.test` / `password123` (also `vince@hms.test`, `john@hms.test`).
-7. TODO: run tests from `tests/`.
+Clone the repository and open its folder:
 
-## Task board
-TODO: paste your Trello/ClickUp board link here.
+```powershell
+git clone https://github.com/JohnCris00/household-management-system.git
+Set-Location household-management-system
+```
+
+### Prerequisites
+- Java 17 and Maven
+- Node.js 18 or newer and npm
+- A Supabase project with its PostgreSQL database available
+
+### Configure the database
+In Supabase, open **SQL Editor**, paste the contents of `src/database/schema.sql`, and run it. This creates the tables and demo records for a fresh database. If you already created the tables from an older version of the schema, run `src/database/002_expense_comments.sql` once to add the expense comments table.
+
+### Start the backend (Windows PowerShell)
+In PowerShell, set the connection values from your Supabase project's **Database** settings. Keep the password private and do not commit it.
+
+```powershell
+$env:DB_URL = "jdbc:postgresql://YOUR_SUPABASE_SESSION_POOLER:5432/postgres?sslmode=require"
+$env:DB_USER = "YOUR_DATABASE_USER"
+$env:DB_PASSWORD = "YOUR_DATABASE_PASSWORD"
+$env:CORS_ORIGIN = "http://localhost:5173"
+Set-Location src/backend
+mvn spring-boot:run
+```
+
+The API starts at `http://localhost:8080`. Keep this terminal open while using the app.
+
+### Start the frontend
+Open a second terminal from the repository root and run:
+
+```powershell
+Set-Location src/frontend
+npm install
+npm run dev
+```
+
+Open the local URL printed by Vite (normally `http://localhost:5173`). The frontend uses `http://localhost:8080/api` by default; to change it, copy `src/frontend/.env.example` to `src/frontend/.env` and edit `VITE_API_URL`.
+
+Sign in with the seeded demo account `francis@hms.test` and password `password123`. The other demo accounts are `vince@hms.test` and `john@hms.test`; all use the same demo password.
 
 ## Contributing
 Read `CONTRIBUTING.md` before opening a pull request.

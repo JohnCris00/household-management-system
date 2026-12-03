@@ -15,5 +15,4 @@ A web application backed by a relational database. React front end (`src/fronten
 
 ## Folders
 - `src/backend` Spring Boot API, `src/frontend` React app, `src/database` SQL schema and seed
-- `tests/` automated and manual test cases
 - `docs/` project documents
