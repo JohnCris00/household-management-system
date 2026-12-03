@@ -156,4 +156,37 @@ public class Api {
         return out;
     }
 
+    // ---------- CHR-01..04 ----------
+    @GetMapping("/households/{hid}/chores")
+    public List<Map<String, Object>> chores(@PathVariable long hid, @RequestParam(required = false) String status) {
+        String q = "select c.*, a.full_name assignee_name, v.full_name verifier_name from chore c "
+            + "join member a on a.member_id=c.assigned_to left join member v on v.member_id=c.verified_by where a.household_id=?"
+            + (has(status) ? " and c.status=?" : "") + " order by c.due_date";
+        return has(status) ? db.queryForList(q, hid, status) : db.queryForList(q, hid);
+    }
+
+    @PostMapping("/chores")
+    public Map<String, Object> createChore(@RequestBody Map<String, Object> b) {
+        Long id = db.queryForObject("insert into chore(title,assigned_to,due_date) values(?,?,?) returning chore_id",
+            Long.class, str(b.get("title")), lng(b.get("assignedTo")), date(b.get("dueDate")));
+        return Map.of("chore_id", id);
+    }
+
+    @PutMapping("/chores/{id}/done")
+    public Map<String, Object> done(@PathVariable long id, @RequestBody Map<String, Object> b) {
+        if (db.update("update chore set status='Done' where chore_id=? and assigned_to=? and status='Pending'", id, lng(b.get("memberId"))) == 0)
+            throw forbidden("Only the assignee can mark a pending chore as done");
+        return Map.of("ok", true);
+    }
+
+    @PutMapping("/chores/{id}/verify")
+    public Map<String, Object> verify(@PathVariable long id, @RequestBody Map<String, Object> b) {
+        long me = lng(b.get("memberId"));
+        int u = Boolean.parseBoolean(String.valueOf(b.get("approve")))
+            ? db.update("update chore set status='Verified', verified_by=? where chore_id=? and status='Done' and assigned_to<>?", me, id, me)
+            : db.update("update chore set status='Pending', verified_by=null where chore_id=? and status='Done' and assigned_to<>?", id, me);
+        if (u == 0) throw forbidden("A different member must verify a chore that is marked done");
+        return Map.of("ok", true);
+    }
+
 }
