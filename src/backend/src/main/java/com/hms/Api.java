@@ -250,4 +250,30 @@ public class Api {
         return db.queryForMap("select household_id, name, address from household where household_id=?", hid);
     }
 
+    // ---------- EXP-05: comments on an expense (raise a concern without confronting anyone) ----------
+    @GetMapping("/expenses/{id}/comments")
+    public List<Map<String, Object>> comments(@PathVariable long id) {
+        return db.queryForList("select c.comment_id, c.member_id, c.body, c.is_concern, c.created_at, m.full_name, m.role "
+            + "from expense_comment c join member m on m.member_id=c.member_id where c.expense_id=? order by c.created_at, c.comment_id", id);
+    }
+
+    @PostMapping("/expenses/{id}/comments")
+    public Map<String, Object> addComment(@PathVariable long id, @RequestBody Map<String, Object> b) {
+        long mid = lng(b.get("memberId"));
+        String body = str(b.get("body"));
+        if (body.length() > 500) throw bad("Comment is too long (max 500 characters)");
+        Integer ok = db.queryForObject("select count(*) from expense e join member p on p.member_id=e.paid_by "
+            + "join member m on m.household_id=p.household_id where e.expense_id=? and m.member_id=?", Integer.class, id, mid);
+        if (ok == 0) throw forbidden("Only members of this household can comment on this expense");
+        Long cid = db.queryForObject("insert into expense_comment(expense_id,member_id,body,is_concern) values(?,?,?,?) returning comment_id",
+            Long.class, id, mid, body, Boolean.parseBoolean(String.valueOf(b.getOrDefault("isConcern", "false"))));
+        return Map.of("comment_id", cid);
+    }
+
+    @DeleteMapping("/comments/{cid}")
+    public Map<String, Object> deleteComment(@PathVariable long cid, @RequestParam long memberId) {
+        if (db.update("delete from expense_comment where comment_id=? and member_id=?", cid, memberId) == 0)
+            throw forbidden("You can only delete your own comments");
+        return Map.of("ok", true);
+    }
 }
