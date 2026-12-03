@@ -252,9 +252,9 @@ export default function App() {
   const go = (tab, start = null) => setNav({ tab, start })
   if (!me) return <Auth onAuth={login} />
   const Tab = TABS[nav.tab]
-  return (<div className="shell"><aside className="side"><div className="brand"><b>HMS</b><span>Household Management System</span></div>
-    {Object.keys(TABS).map(t => <button key={t} className={'nav' + (t === nav.tab ? ' on' : '')} onClick={() => go(t)}><i /><span>{t}</span></button>)}</aside>
+  return (<div className="shell"><aside className="side" aria-label="Main navigation"><div className="brand"><b>HMS</b><span>Household Management System</span></div>
+    {Object.keys(TABS).map(t => <button key={t} title={t} aria-label={t} aria-current={t === nav.tab ? 'page' : undefined} className={'nav' + (t === nav.tab ? ' on' : '')} onClick={() => go(t)}><i /><span>{t}</span></button>)}</aside>
     <div className="main"><div className="top"><span className="crumb">{nav.tab}</span>
-      <div className="user"><div className="av">{initials(me.full_name)}</div>{me.full_name}<button className="btn sm dng" onClick={logout}>Log out</button></div></div>
+      <div className="user"><div className="av">{initials(me.full_name)}</div><span className="user-name">{me.full_name}</span><button className="btn sm dng" onClick={logout}>Log out</button></div></div>
       <div className="content"><Tab key={nav.tab + nav.start} me={me} go={go} start={nav.start} /></div></div></div>)
 }
