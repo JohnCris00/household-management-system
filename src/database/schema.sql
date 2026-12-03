@@ -49,3 +49,22 @@ create table expense_comment(
   is_concern boolean not null default false,
   created_at timestamptz not null default now());
 
+-- Only the Spring Boot backend (direct Postgres connection) may touch the data.
+-- RLS on with no policies blocks Supabase's public anon/REST API.
+alter table household enable row level security;
+alter table member enable row level security;
+alter table expense enable row level security;
+alter table expense_split enable row level security;
+alter table chore enable row level security;
+alter table inventory_item enable row level security;
+alter table restock enable row level security;
+alter table expense_comment enable row level security;
+
+-- Seed: 1 household, 3 members (password for all: password123, set by backend on first start)
+insert into household(name,address) values ('Casa Barrera','Cebu City');
+insert into member(household_id,full_name,email,role) values
+ (1,'Francis Jake Barrera','francis@hms.test','owner'),
+ (1,'Vince Jayson Cabag','vince@hms.test','member'),
+ (1,'John Cris Cabusas','john@hms.test','member');
+insert into inventory_item(household_id,name,quantity,unit,location,reorder_level) values
+ (1,'Rice',10,'kg','Pantry',3),(1,'Dish soap',1,'bottle','Kitchen',2),(1,'Toilet paper',12,'rolls','Bathroom',4);
