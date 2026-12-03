@@ -120,4 +120,40 @@ public class Api {
         return Map.of("expense_id", id);
     }
 
+    @GetMapping("/households/{hid}/splits")
+    public List<Map<String, Object>> splits(@PathVariable long hid) {
+        return db.queryForList("select s.split_id, s.expense_id, s.amount_owed, s.is_settled, e.description, e.category, e.expense_date, "
+            + "d.full_name debtor, c.full_name creditor, s.member_id debtor_id, e.paid_by creditor_id "
+            + "from expense_split s join expense e on e.expense_id=s.expense_id "
+            + "join member d on d.member_id=s.member_id join member c on c.member_id=e.paid_by "
+            + "where d.household_id=? and s.member_id<>e.paid_by order by s.is_settled, s.split_id desc", hid);
+    }
+
+    @PutMapping("/splits/{id}/settle")
+    public Map<String, Object> settle(@PathVariable long id) {
+        db.update("update expense_split set is_settled=true where split_id=?", id); return Map.of("ok", true);
+    }
+
+    @GetMapping("/households/{hid}/balances")
+    public List<Map<String, Object>> balances(@PathVariable long hid) {
+        Map<Long, String> names = new HashMap<>();
+        members(hid).forEach(m -> names.put(((Number) m.get("member_id")).longValue(), (String) m.get("full_name")));
+        Map<String, BigDecimal> net = new TreeMap<>(); // key "lo|hi" -> amount lo owes hi (negative = hi owes lo)
+        for (Map<String, Object> r : db.queryForList("select s.member_id d, e.paid_by c, s.amount_owed a from expense_split s "
+                + "join expense e on e.expense_id=s.expense_id join member m on m.member_id=e.paid_by "
+                + "where m.household_id=? and not s.is_settled and s.member_id<>e.paid_by", hid)) {
+            long d = ((Number) r.get("d")).longValue(), c = ((Number) r.get("c")).longValue();
+            BigDecimal a = (BigDecimal) r.get("a");
+            net.merge(Math.min(d, c) + "|" + Math.max(d, c), d < c ? a : a.negate(), BigDecimal::add);
+        }
+        List<Map<String, Object>> out = new ArrayList<>();
+        net.forEach((k, v) -> {
+            if (v.signum() == 0) return;
+            String[] p = k.split("\\|"); long lo = Long.parseLong(p[0]), hi = Long.parseLong(p[1]);
+            long debtor = v.signum() > 0 ? lo : hi, creditor = v.signum() > 0 ? hi : lo;
+            out.add(Map.of("debtor", names.get(debtor), "creditor", names.get(creditor), "amount", v.abs()));
+        });
+        return out;
+    }
+
 }
