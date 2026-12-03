@@ -107,4 +107,35 @@ function AddExpense({ me, mem, onDone }) {
       <button className="btn" disabled={!match} onClick={save}>Save expense</button><button className="btn out" onClick={() => onDone(false)}>Cancel</button></div></>)
 }
 
+function Comments({ me, expenseId, onChange }) {
+  const [list, reload] = useLoad(`/expenses/${expenseId}/comments`)
+  const [body, setBody] = useState(''), [concern, setConcern] = useState(false)
+  const post = () => run(() => api(`/expenses/${expenseId}/comments`, 'POST', { memberId: me.member_id, body, isConcern: concern }), () => { setBody(''); setConcern(false); reload(); onChange() })
+  const del = c => confirm('Delete your comment?') && run(() => api(`/comments/${c.comment_id}?memberId=${me.member_id}`, 'DELETE'), () => { reload(); onChange() })
+  return (<div className="card"><div className="chead"><h3>Comments {list ? `(${list.length})` : ''}</h3><small className="sub">Visible to everyone in the household</small></div>
+    {list && list.length === 0 && <div className="empty">No comments yet. Disagree with your share or spot a mistake? Say it here instead of in person.</div>}
+    {(list || []).map(c => <div key={c.comment_id} className={'comment' + (c.is_concern ? ' concern' : '')}><div className="av">{initials(c.full_name)}</div>
+      <div className="cbody"><div className="cmeta"><b>{c.full_name}</b><Badge kind="info">{c.role === 'owner' ? 'Owner' : 'Member'}</Badge>
+        {c.is_concern && <Badge kind="warning">⚠ Concern</Badge>}<small>{fmtTime(c.created_at)}</small></div><div className="ctext">{c.body}</div></div>
+      {c.member_id === me.member_id && <button className="btn sm dng" onClick={() => del(c)}>Delete</button>}</div>)}
+    <div className="composer"><textarea maxLength={500} value={body} onChange={e => setBody(e.target.value)} placeholder="Write a comment or raise a concern about this bill or your split…" />
+      <div className="row"><label className="chk"><input type="checkbox" checked={concern} onChange={e => setConcern(e.target.checked)} style={{ height: 'auto' }} /> Flag as a concern</label>
+        <span><small className="sub">{body.length}/500 </small><button className="btn" disabled={!body.trim()} onClick={post}>Post comment</button></span></div></div></div>)
+}
+
+function ExpenseDetail({ me, x, onBack, onChange }) {
+  const [splits, reload] = useLoad(`/households/${me.household_id}/splits`)
+  const mine = (splits || []).filter(s => s.expense_id === x.expense_id)
+  return (<>
+    <PageHeader title={x.description || x.category} sub="Expense details, splits and discussion" action={<button className="btn out" onClick={onBack}>‹ Back to expenses</button>} />
+    <div className="card summary"><div><small>Category</small><b>{x.category}</b></div><div><small>Paid by</small><b>{x.paid_by_name}</b></div>
+      <div><small>Total amount</small><b>{money(x.total_amount)}</b></div><div><small>Date</small><b>{fmtDate(x.expense_date)}</b></div></div>
+    <div className="card tbl"><table><thead><tr><th>Member</th><th>Owes</th><th className="num">Amount</th><th>Status</th><th>Actions</th></tr></thead><tbody>
+      {mine.map(s => <tr key={s.split_id}><td>{s.debtor}</td><td>{s.creditor}</td><td className="num">{money(s.amount_owed)}</td>
+        <td><Badge kind={s.is_settled ? 'success' : 'warning'}>{s.is_settled ? 'Settled' : 'Unsettled'}</Badge></td>
+        <td>{!s.is_settled && <button className="btn sm out" onClick={() => run(() => api(`/splits/${s.split_id}/settle`, 'PUT'), () => { reload(); onChange() })}>Mark settled</button>}</td></tr>)}
+      {splits && mine.length === 0 && <tr><td colSpan={5} className="empty">Nothing to settle — the payer covers their own share.</td></tr>}</tbody></table></div>
+    <Comments me={me} expenseId={x.expense_id} onChange={onChange} /></>)
+}
+
 export default function App() { return <main className="shell">Household Management System</main> }
