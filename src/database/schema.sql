@@ -28,3 +28,9 @@ create table chore(
   verified_by bigint references member,
   due_date date not null,
   status text not null default 'Pending' check (status in ('Pending','Done','Verified')));
+create table inventory_item(
+  item_id bigint generated always as identity primary key,
+  household_id bigint not null references household on delete cascade,
+  name text not null, quantity int not null default 0 check (quantity >= 0),
+  unit text default 'pcs', location text default '',
+  reorder_level int not null default 1);
