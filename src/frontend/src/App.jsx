@@ -138,4 +138,35 @@ function ExpenseDetail({ me, x, onBack, onChange }) {
     <Comments me={me} expenseId={x.expense_id} onChange={onChange} /></>)
 }
 
+function Expenses({ me, start }) {
+  const hid = me.household_id
+  const [view, setView] = useState(start === 'add' ? 'add' : 'list')
+  const [q, setQ] = useState(''), [cat, setCat] = useState(''), [month, setMonth] = useState('')
+  let qs = ''
+  if (cat) qs += `&category=${encodeURIComponent(cat)}`
+  if (month) { const [y, m] = month.split('-'); qs += `&from=${month}-01&to=${month}-${String(new Date(y, m, 0).getDate()).padStart(2, '0')}` }
+  const [exp, reload] = useLoad(`/households/${hid}/expenses?${qs.slice(1)}`)
+  const [mem] = useLoad(`/households/${hid}/members`), [bal, reloadBal] = useLoad(`/households/${hid}/balances`)
+  const refresh = () => { reload(); reloadBal() }
+  if (view === 'add') return mem ? <AddExpense me={me} mem={mem} onDone={ok => { setView('list'); ok !== false && refresh() }} /> : <p>Loading…</p>
+  if (typeof view === 'object') return <ExpenseDetail me={me} x={view} onBack={() => { setView('list'); refresh() }} onChange={refresh} />
+  const rows = (exp || []).filter(x => (x.description + x.category).toLowerCase().includes(q.toLowerCase()))
+  return (<>
+    <PageHeader title="Expenses" sub="Record, categorize and split shared bills" action={<button className="btn" onClick={() => setView('add')}>+ Add Expense</button>} />
+    <div className="card pad" style={{ padding: 16 }}><b>Who owes whom</b>
+      {!bal || bal.length === 0 ? <div className="sub" style={{ marginTop: 6 }}>All settled up.</div> :
+        <ul style={{ margin: '8px 0 0', paddingLeft: 18 }}>{bal.map((b, i) => <li key={i}><b>{b.debtor}</b> owes <b>{b.creditor}</b> {money(b.amount)}</li>)}</ul>}</div>
+    <div className="filters"><input className="grow" placeholder="Search expenses…" value={q} onChange={e => setQ(e.target.value)} />
+      <select value={cat} onChange={e => setCat(e.target.value)}><option value="">All categories</option>{CATS.map(c => <option key={c}>{c}</option>)}</select>
+      <input type="month" value={month} onChange={e => setMonth(e.target.value)} /></div>
+    <div className="card tbl"><table><thead><tr><th>Date</th><th>Expense</th><th>Category</th><th>Paid by</th><th className="num">Total</th><th>Split status</th><th>Comments</th><th>Actions</th></tr></thead><tbody>
+      {rows.map(x => <tr key={x.expense_id}><td>{fmtDate(x.expense_date)}</td><td>{x.description}</td><td>{x.category}</td><td>{x.paid_by_name}</td>
+        <td className="num">{money(x.total_amount)}</td><td><Badge kind={SPLIT[x.split_status]}>{x.split_status}</Badge></td>
+        <td>{Number(x.comment_count) > 0 ? <>💬 {x.comment_count} {Number(x.concern_count) > 0 && <Badge kind="warning">⚠ {x.concern_count}</Badge>}</> : <span className="sub">—</span>}</td>
+        <td><button className="btn sm out" onClick={() => setView(x)}>View</button></td></tr>)}
+      {exp && rows.length === 0 && <tr><td colSpan={8} className="empty">No expenses found.</td></tr>}</tbody></table></div>
+    <span className="sub">Showing {rows.length} expense(s)</span></>)
+}
+
+/* ---------------- Chores ---------------- */
 export default function App() { return <main className="shell">Household Management System</main> }
