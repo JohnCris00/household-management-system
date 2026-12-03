@@ -56,4 +56,28 @@ public class Api {
         Map<String, Object> m = new HashMap<>(r.get(0)); m.remove("password_hash"); return m;
     }
 
+    @GetMapping("/households/{hid}/members")
+    public List<Map<String, Object>> members(@PathVariable long hid) {
+        return db.queryForList("select member_id,household_id,full_name,email,role from member where household_id=? order by member_id", hid);
+    }
+
+    private void requireOwner(long hid, Object requester) {
+        Integer n = db.queryForObject("select count(*) from member where member_id=? and household_id=? and role='owner'", Integer.class, lng(requester), hid);
+        if (n == 0) throw forbidden("Only owners can manage members");
+    }
+
+    @PostMapping("/households/{hid}/members")
+    public Map<String, Object> addMember(@PathVariable long hid, @RequestBody Map<String, Object> b) {
+        requireOwner(hid, b.get("requesterId")); return addMember(hid, b, "member");
+    }
+
+    @DeleteMapping("/households/{hid}/members/{id}")
+    public Map<String, Object> removeMember(@PathVariable long hid, @PathVariable long id, @RequestParam long requesterId) {
+        requireOwner(hid, requesterId);
+        if (id == requesterId) throw bad("Owner cannot remove themselves");
+        try { db.update("delete from member where member_id=? and household_id=?", id, hid); }
+        catch (DataIntegrityViolationException e) { throw new ResponseStatusException(HttpStatus.CONFLICT, "Member still has expenses or chores"); }
+        return Map.of("ok", true);
+    }
+
 }
