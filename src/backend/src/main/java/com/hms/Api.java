@@ -229,4 +229,25 @@ public class Api {
             + "where i.household_id=? order by r.restock_id desc limit 20", hid);
     }
 
+    // ---------- RPT-01 ----------
+    @GetMapping("/households/{hid}/dashboard")
+    public Map<String, Object> dashboard(@PathVariable long hid, @RequestParam long memberId) {
+        Map<String, Object> m = new HashMap<>();
+        m.put("i_owe", db.queryForObject("select coalesce(sum(s.amount_owed),0) from expense_split s join expense e on e.expense_id=s.expense_id "
+            + "where s.member_id=? and e.paid_by<>? and not s.is_settled", BigDecimal.class, memberId, memberId));
+        m.put("owed_to_me", db.queryForObject("select coalesce(sum(s.amount_owed),0) from expense_split s join expense e on e.expense_id=s.expense_id "
+            + "where e.paid_by=? and s.member_id<>? and not s.is_settled", BigDecimal.class, memberId, memberId));
+        m.put("chores", db.queryForList("select * from chore where assigned_to=? and status<>'Verified' and due_date<=current_date+7 order by due_date", memberId));
+        m.put("to_verify", db.queryForObject("select count(*) from chore c join member a on a.member_id=c.assigned_to "
+            + "where a.household_id=? and c.status='Done' and c.assigned_to<>?", Integer.class, hid, memberId));
+        m.put("low_stock", db.queryForObject("select count(*) from inventory_item where household_id=? and quantity<=reorder_level", Integer.class, hid));
+        return m;
+    }
+
+    // ---------- Household info ----------
+    @GetMapping("/households/{hid}")
+    public Map<String, Object> household(@PathVariable long hid) {
+        return db.queryForMap("select household_id, name, address from household where household_id=?", hid);
+    }
+
 }
