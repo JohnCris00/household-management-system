@@ -1,6 +1,6 @@
 # Architecture
 
-A web application backed by a relational database. React front end (`src/frontend`) calls a Spring Boot REST API (`src/backend`), which talks to a Supabase PostgreSQL database (`src/database/schema.sql`). Row Level Security is enabled with no policies, so only the backend can read or write data. Flow: React -> Controller -> JdbcTemplate -> Supabase.
+A web application backed by a relational database. React front end (`src/frontend`) calls a Spring Boot REST controller (`src/backend`), which delegates business operations and validation to service classes. Services use `JdbcTemplate` to access the Supabase PostgreSQL database (`src/database/schema.sql`). Row Level Security is enabled with no policies, so only the backend can read or write data. Flow: React -> Controller -> Service -> JdbcTemplate -> Supabase.
 
 ## Data model (from the HMS ERD)
 | Table | Key fields | Relationships |
