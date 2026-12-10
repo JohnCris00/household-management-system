@@ -1,95 +1,672 @@
 import { useState } from 'react'
-import { api, Badge, CATS, field, fmtDate, fmtTime, initials, Modal, money, PageHeader, run, SPLIT, today, useLoad } from './shared'
+import {
+  api,
+  Badge,
+  CATS,
+  field,
+  fmtDate,
+  fmtTime,
+  initials,
+  money,
+  PageHeader,
+  run,
+  SPLIT,
+  today,
+  useLoad,
+} from './shared'
 
-const equalSplit = (total, ids) => {
-  const cents = Math.round(Number(total || 0) * 100), n = ids.length || 1, base = Math.floor(cents / n), out = {}
-  ids.forEach((id, i) => { out[id] = ((base + (i === 0 ? cents - base * n : 0)) / 100).toFixed(2) }); return out
+const toCents = value => Math.round(Number(value || 0) * 100)
+
+function createEqualSplits(total, memberIds) {
+  const totalCents = toCents(total)
+  const memberCount = memberIds.length || 1
+  const baseAmount = Math.floor(totalCents / memberCount)
+  const remainder = totalCents - baseAmount * memberCount
+
+  return memberIds.reduce((splits, memberId, index) => {
+    const cents = baseAmount + (index === 0 ? remainder : 0)
+    splits[memberId] = (cents / 100).toFixed(2)
+    return splits
+  }, {})
 }
 
-function AddExpense({ me, mem, onDone }) {
-  const [f, setF] = useState({ description: '', category: CATS[0], total: '', date: today(), paidBy: me.member_id })
-  const [sel, setSel] = useState(() => mem.map(m => m.member_id)), [manual, setManual] = useState(null)
-  const amounts = manual || equalSplit(f.total, sel)
-  const assigned = sel.reduce((s, id) => s + Math.round(Number(amounts[id] || 0) * 100), 0), totalC = Math.round(Number(f.total || 0) * 100)
-  const match = totalC > 0 && assigned === totalC
-  const toggle = id => { setSel(sel.includes(id) ? sel.filter(x => x !== id) : [...sel, id]); setManual(null) }
-  const save = () => run(() => api('/expenses', 'POST', { paidBy: f.paidBy, category: f.category, description: f.description, totalAmount: f.total, expenseDate: f.date,
-    splits: sel.map(id => ({ memberId: id, amountOwed: amounts[id] })) }), onDone)
-  return (<>
-    <PageHeader title="Add Expense" sub="Record a new shared bill and split it" />
-    <div className="card pad">
-      <div className="frow">{field('Description', <input value={f.description} onChange={e => setF({ ...f, description: e.target.value })} placeholder="Weekly groceries" />)}
-        {field('Category', <select value={f.category} onChange={e => setF({ ...f, category: e.target.value })}>{CATS.map(c => <option key={c}>{c}</option>)}</select>)}</div>
-      <div className="frow">{field('Total amount (₱)', <input type="number" step="0.01" min="0.01" value={f.total} onChange={e => { setF({ ...f, total: e.target.value }); setManual(null) }} />)}
-        {field('Expense date', <input type="date" value={f.date} onChange={e => setF({ ...f, date: e.target.value })} />)}</div>
-      <div className="frow">{field('Paid by', <select value={f.paidBy} onChange={e => setF({ ...f, paidBy: e.target.value })}>{mem.map(m => <option key={m.member_id} value={m.member_id}>{m.full_name}</option>)}</select>)}<span /></div>
-    </div>
-    <div className="card tbl"><table><thead><tr><th>Split among</th><th className="num">Amount owed (₱)</th></tr></thead><tbody>
-      {mem.map(m => <tr key={m.member_id}><td><label className="splitrow"><input type="checkbox" checked={sel.includes(m.member_id)} onChange={() => toggle(m.member_id)} />{m.full_name}{String(m.member_id) === String(f.paidBy) && ' (payer)'}</label></td>
-        <td className="num"><input className="amt" type="number" step="0.01" disabled={!sel.includes(m.member_id)} value={sel.includes(m.member_id) ? amounts[m.member_id] ?? '' : ''}
-          onChange={e => setManual({ ...amounts, [m.member_id]: e.target.value })} /></td></tr>)}</tbody></table></div>
-    <div className={'banner ' + (match ? 'ok' : 'bad')}>{match ? '✓ ' : '✕ '}Assigned {money(assigned / 100)} of {money(totalC / 100)}{!match && ' — splits must add up to the total'}</div>
-    <div className="acts"><button className="btn out" onClick={() => setManual(null)}>Split equally</button>
-      <button className="btn" disabled={!match} onClick={save}>Save expense</button><button className="btn out" onClick={() => onDone(false)}>Cancel</button></div></>)
+function getMonthRange(month) {
+  if (!month) {
+    return {}
+  }
+
+  const [year, monthNumber] = month.split('-')
+  const lastDay = new Date(year, monthNumber, 0).getDate()
+
+  return {
+    from: `${month}-01`,
+    to: `${month}-${String(lastDay).padStart(2, '0')}`,
+  }
+}
+
+function buildExpenseQuery(category, month) {
+  const params = new URLSearchParams()
+
+  if (category) {
+    params.set('category', category)
+  }
+
+  const range = getMonthRange(month)
+  if (range.from) {
+    params.set('from', range.from)
+    params.set('to', range.to)
+  }
+
+  return params.toString()
+}
+
+function AddExpense({ me, members, onDone }) {
+  const [form, setForm] = useState({
+    description: '',
+    category: CATS[0],
+    total: '',
+    date: today(),
+    paidBy: me.member_id,
+  })
+  const [selectedMemberIds, setSelectedMemberIds] = useState(
+    members.map(member => member.member_id),
+  )
+  const [manualAmounts, setManualAmounts] = useState(null)
+
+  const amounts = manualAmounts || createEqualSplits(form.total, selectedMemberIds)
+  const assignedCents = selectedMemberIds.reduce(
+    (total, memberId) => total + toCents(amounts[memberId]),
+    0,
+  )
+  const totalCents = toCents(form.total)
+  const splitsMatch = totalCents > 0 && assignedCents === totalCents
+
+  const updateForm = (fieldName, value) => {
+    setForm(currentForm => ({ ...currentForm, [fieldName]: value }))
+  }
+
+  const toggleMember = memberId => {
+    setSelectedMemberIds(currentIds =>
+      currentIds.includes(memberId)
+        ? currentIds.filter(id => id !== memberId)
+        : [...currentIds, memberId],
+    )
+    setManualAmounts(null)
+  }
+
+  const saveExpense = () => {
+    const expense = {
+      paidBy: form.paidBy,
+      category: form.category,
+      description: form.description,
+      totalAmount: form.total,
+      expenseDate: form.date,
+      splits: selectedMemberIds.map(memberId => ({
+        memberId,
+        amountOwed: amounts[memberId],
+      })),
+    }
+
+    run(() => api('/expenses', 'POST', expense), onDone)
+  }
+
+  return (
+    <>
+      <PageHeader
+        title="Add Expense"
+        sub="Record a new shared bill and split it"
+      />
+
+      <div className="card pad">
+        <div className="frow">
+          {field(
+            'Description',
+            <input
+              value={form.description}
+              onChange={event => updateForm('description', event.target.value)}
+              placeholder="Weekly groceries"
+            />,
+          )}
+          {field(
+            'Category',
+            <select
+              value={form.category}
+              onChange={event => updateForm('category', event.target.value)}
+            >
+              {CATS.map(category => (
+                <option key={category}>{category}</option>
+              ))}
+            </select>,
+          )}
+        </div>
+
+        <div className="frow">
+          {field(
+            'Total amount (₱)',
+            <input
+              type="number"
+              step="0.01"
+              min="0.01"
+              value={form.total}
+              onChange={event => {
+                updateForm('total', event.target.value)
+                setManualAmounts(null)
+              }}
+            />,
+          )}
+          {field(
+            'Expense date',
+            <input
+              type="date"
+              value={form.date}
+              onChange={event => updateForm('date', event.target.value)}
+            />,
+          )}
+        </div>
+
+        <div className="frow">
+          {field(
+            'Paid by',
+            <select
+              value={form.paidBy}
+              onChange={event => updateForm('paidBy', event.target.value)}
+            >
+              {members.map(member => (
+                <option key={member.member_id} value={member.member_id}>
+                  {member.full_name}
+                </option>
+              ))}
+            </select>,
+          )}
+          <span />
+        </div>
+      </div>
+
+      <div className="card tbl">
+        <table>
+          <thead>
+            <tr>
+              <th>Split among</th>
+              <th className="num">Amount owed (₱)</th>
+            </tr>
+          </thead>
+          <tbody>
+            {members.map(member => {
+              const isSelected = selectedMemberIds.includes(member.member_id)
+              const isPayer = String(member.member_id) === String(form.paidBy)
+
+              return (
+                <tr key={member.member_id}>
+                  <td>
+                    <label className="splitrow">
+                      <input
+                        type="checkbox"
+                        checked={isSelected}
+                        onChange={() => toggleMember(member.member_id)}
+                      />
+                      {member.full_name}
+                      {isPayer && ' (payer)'}
+                    </label>
+                  </td>
+                  <td className="num">
+                    <input
+                      className="amt"
+                      type="number"
+                      step="0.01"
+                      disabled={!isSelected}
+                      value={isSelected ? amounts[member.member_id] ?? '' : ''}
+                      onChange={event =>
+                        setManualAmounts({
+                          ...amounts,
+                          [member.member_id]: event.target.value,
+                        })
+                      }
+                    />
+                  </td>
+                </tr>
+              )
+            })}
+          </tbody>
+        </table>
+      </div>
+
+      <div className={`banner ${splitsMatch ? 'ok' : 'bad'}`}>
+        {splitsMatch ? '✓ ' : '✕ '}
+        Assigned {money(assignedCents / 100)} of {money(totalCents / 100)}
+        {!splitsMatch && ' — splits must add up to the total'}
+      </div>
+
+      <div className="acts">
+        <button className="btn out" onClick={() => setManualAmounts(null)}>
+          Split equally
+        </button>
+        <button className="btn" disabled={!splitsMatch} onClick={saveExpense}>
+          Save expense
+        </button>
+        <button className="btn out" onClick={() => onDone(false)}>
+          Cancel
+        </button>
+      </div>
+    </>
+  )
 }
 
 function Comments({ me, expenseId, onChange }) {
-  const [list, reload] = useLoad(`/expenses/${expenseId}/comments`)
-  const [body, setBody] = useState(''), [concern, setConcern] = useState(false)
-  const post = () => run(() => api(`/expenses/${expenseId}/comments`, 'POST', { memberId: me.member_id, body, isConcern: concern }), () => { setBody(''); setConcern(false); reload(); onChange() })
-  const del = c => confirm('Delete your comment?') && run(() => api(`/comments/${c.comment_id}?memberId=${me.member_id}`, 'DELETE'), () => { reload(); onChange() })
-  return (<div className="card"><div className="chead"><h3>Comments {list ? `(${list.length})` : ''}</h3><small className="sub">Visible to everyone in the household</small></div>
-    {list && list.length === 0 && <div className="empty">No comments yet. Disagree with your share or spot a mistake? Say it here instead of in person.</div>}
-    {(list || []).map(c => <div key={c.comment_id} className={'comment' + (c.is_concern ? ' concern' : '')}><div className="av">{initials(c.full_name)}</div>
-      <div className="cbody"><div className="cmeta"><b>{c.full_name}</b><Badge kind="info">{c.role === 'owner' ? 'Owner' : 'Member'}</Badge>
-        {c.is_concern && <Badge kind="warning">⚠ Concern</Badge>}<small>{fmtTime(c.created_at)}</small></div><div className="ctext">{c.body}</div></div>
-      {c.member_id === me.member_id && <button className="btn sm dng" onClick={() => del(c)}>Delete</button>}</div>)}
-    <div className="composer"><textarea maxLength={500} value={body} onChange={e => setBody(e.target.value)} placeholder="Write a comment or raise a concern about this bill or your split…" />
-      <div className="row"><label className="chk"><input type="checkbox" checked={concern} onChange={e => setConcern(e.target.checked)} style={{ height: 'auto' }} /> Flag as a concern</label>
-        <span><small className="sub">{body.length}/500 </small><button className="btn" disabled={!body.trim()} onClick={post}>Post comment</button></span></div></div></div>)
+  const [comments, reloadComments] = useLoad(
+    `/expenses/${expenseId}/comments`,
+  )
+  const [body, setBody] = useState('')
+  const [isConcern, setIsConcern] = useState(false)
+
+  const postComment = () => {
+    const comment = {
+      memberId: me.member_id,
+      body,
+      isConcern,
+    }
+
+    run(
+      () => api(`/expenses/${expenseId}/comments`, 'POST', comment),
+      () => {
+        setBody('')
+        setIsConcern(false)
+        reloadComments()
+        onChange()
+      },
+    )
+  }
+
+  const deleteComment = comment => {
+    if (!confirm('Delete your comment?')) {
+      return
+    }
+
+    run(
+      () =>
+        api(
+          `/comments/${comment.comment_id}?memberId=${me.member_id}`,
+          'DELETE',
+        ),
+      () => {
+        reloadComments()
+        onChange()
+      },
+    )
+  }
+
+  return (
+    <div className="card">
+      <div className="chead">
+        <h3>Comments {comments ? `(${comments.length})` : ''}</h3>
+        <small className="sub">Visible to everyone in the household</small>
+      </div>
+
+      {comments && comments.length === 0 && (
+        <div className="empty">
+          No comments yet. Disagree with your share or spot a mistake? Say it
+          here instead of in person.
+        </div>
+      )}
+
+      {(comments || []).map(comment => (
+        <div
+          key={comment.comment_id}
+          className={`comment${comment.is_concern ? ' concern' : ''}`}
+        >
+          <div className="av">{initials(comment.full_name)}</div>
+          <div className="cbody">
+            <div className="cmeta">
+              <b>{comment.full_name}</b>
+              <Badge kind="info">
+                {comment.role === 'owner' ? 'Owner' : 'Member'}
+              </Badge>
+              {comment.is_concern && (
+                <Badge kind="warning">⚠ Concern</Badge>
+              )}
+              <small>{fmtTime(comment.created_at)}</small>
+            </div>
+            <div className="ctext">{comment.body}</div>
+          </div>
+          {comment.member_id === me.member_id && (
+            <button
+              className="btn sm dng"
+              onClick={() => deleteComment(comment)}
+            >
+              Delete
+            </button>
+          )}
+        </div>
+      ))}
+
+      <div className="composer">
+        <textarea
+          maxLength={500}
+          value={body}
+          onChange={event => setBody(event.target.value)}
+          placeholder="Write a comment or raise a concern about this bill or your split…"
+        />
+        <div className="row">
+          <label className="chk">
+            <input
+              type="checkbox"
+              checked={isConcern}
+              onChange={event => setIsConcern(event.target.checked)}
+              style={{ height: 'auto' }}
+            />
+            Flag as a concern
+          </label>
+          <span>
+            <small className="sub">{body.length}/500 </small>
+            <button
+              className="btn"
+              disabled={!body.trim()}
+              onClick={postComment}
+            >
+              Post comment
+            </button>
+          </span>
+        </div>
+      </div>
+    </div>
+  )
 }
 
-function ExpenseDetail({ me, x, onBack, onChange }) {
-  const [splits, reload] = useLoad(`/households/${me.household_id}/splits`)
-  const mine = (splits || []).filter(s => s.expense_id === x.expense_id)
-  return (<>
-    <PageHeader title={x.description || x.category} sub="Expense details, splits and discussion" action={<button className="btn out" onClick={onBack}>‹ Back to expenses</button>} />
-    <div className="card summary"><div><small>Category</small><b>{x.category}</b></div><div><small>Paid by</small><b>{x.paid_by_name}</b></div>
-      <div><small>Total amount</small><b>{money(x.total_amount)}</b></div><div><small>Date</small><b>{fmtDate(x.expense_date)}</b></div></div>
-    <div className="card tbl"><table><thead><tr><th>Member</th><th>Owes</th><th className="num">Amount</th><th>Status</th><th>Actions</th></tr></thead><tbody>
-      {mine.map(s => <tr key={s.split_id}><td>{s.debtor}</td><td>{s.creditor}</td><td className="num">{money(s.amount_owed)}</td>
-        <td><Badge kind={s.is_settled ? 'success' : 'warning'}>{s.is_settled ? 'Settled' : 'Unsettled'}</Badge></td>
-        <td>{!s.is_settled && <button className="btn sm out" onClick={() => run(() => api(`/splits/${s.split_id}/settle`, 'PUT'), () => { reload(); onChange() })}>Mark settled</button>}</td></tr>)}
-      {splits && mine.length === 0 && <tr><td colSpan={5} className="empty">Nothing to settle — the payer covers their own share.</td></tr>}</tbody></table></div>
-    <Comments me={me} expenseId={x.expense_id} onChange={onChange} /></>)
+function ExpenseDetail({ me, expense, onBack, onChange }) {
+  const [splits, reloadSplits] = useLoad(
+    `/households/${me.household_id}/splits`,
+  )
+  const expenseSplits = (splits || []).filter(
+    split => split.expense_id === expense.expense_id,
+  )
+
+  const settleSplit = splitId => {
+    run(
+      () => api(`/splits/${splitId}/settle`, 'PUT'),
+      () => {
+        reloadSplits()
+        onChange()
+      },
+    )
+  }
+
+  return (
+    <>
+      <PageHeader
+        title={expense.description || expense.category}
+        sub="Expense details, splits and discussion"
+        action={
+          <button className="btn out" onClick={onBack}>
+            ‹ Back to expenses
+          </button>
+        }
+      />
+
+      <div className="card summary">
+        <div>
+          <small>Category</small>
+          <b>{expense.category}</b>
+        </div>
+        <div>
+          <small>Paid by</small>
+          <b>{expense.paid_by_name}</b>
+        </div>
+        <div>
+          <small>Total amount</small>
+          <b>{money(expense.total_amount)}</b>
+        </div>
+        <div>
+          <small>Date</small>
+          <b>{fmtDate(expense.expense_date)}</b>
+        </div>
+      </div>
+
+      <div className="card tbl">
+        <table>
+          <thead>
+            <tr>
+              <th>Member</th>
+              <th>Owes</th>
+              <th className="num">Amount</th>
+              <th>Status</th>
+              <th>Actions</th>
+            </tr>
+          </thead>
+          <tbody>
+            {expenseSplits.map(split => (
+              <tr key={split.split_id}>
+                <td>{split.debtor}</td>
+                <td>{split.creditor}</td>
+                <td className="num">{money(split.amount_owed)}</td>
+                <td>
+                  <Badge kind={split.is_settled ? 'success' : 'warning'}>
+                    {split.is_settled ? 'Settled' : 'Unsettled'}
+                  </Badge>
+                </td>
+                <td>
+                  {!split.is_settled && (
+                    <button
+                      className="btn sm out"
+                      onClick={() => settleSplit(split.split_id)}
+                    >
+                      Mark settled
+                    </button>
+                  )}
+                </td>
+              </tr>
+            ))}
+            {splits && expenseSplits.length === 0 && (
+              <tr>
+                <td colSpan={5} className="empty">
+                  Nothing to settle — the payer covers their own share.
+                </td>
+              </tr>
+            )}
+          </tbody>
+        </table>
+      </div>
+
+      <Comments
+        me={me}
+        expenseId={expense.expense_id}
+        onChange={onChange}
+      />
+    </>
+  )
+}
+
+function ExpenseList({ expenses, balances, search, category, month, onSearch, onCategory, onMonth, onAdd, onView }) {
+  const filteredExpenses = (expenses || []).filter(expense =>
+    `${expense.description}${expense.category}`
+      .toLowerCase()
+      .includes(search.toLowerCase()),
+  )
+
+  return (
+    <>
+      <PageHeader
+        title="Expenses"
+        sub="Record, categorize and split shared bills"
+        action={
+          <button className="btn" onClick={onAdd}>
+            + Add Expense
+          </button>
+        }
+      />
+
+      <div className="card pad" style={{ padding: 16 }}>
+        <b>Who owes whom</b>
+        {!balances || balances.length === 0 ? (
+          <div className="sub" style={{ marginTop: 6 }}>
+            All settled up.
+          </div>
+        ) : (
+          <ul style={{ margin: '8px 0 0', paddingLeft: 18 }}>
+            {balances.map((balance, index) => (
+              <li key={index}>
+                <b>{balance.debtor}</b> owes <b>{balance.creditor}</b>{' '}
+                {money(balance.amount)}
+              </li>
+            ))}
+          </ul>
+        )}
+      </div>
+
+      <div className="filters">
+        <input
+          className="grow"
+          placeholder="Search expenses…"
+          value={search}
+          onChange={event => onSearch(event.target.value)}
+        />
+        <select
+          value={category}
+          onChange={event => onCategory(event.target.value)}
+        >
+          <option value="">All categories</option>
+          {CATS.map(expenseCategory => (
+            <option key={expenseCategory}>{expenseCategory}</option>
+          ))}
+        </select>
+        <input
+          type="month"
+          value={month}
+          onChange={event => onMonth(event.target.value)}
+        />
+      </div>
+
+      <div className="card tbl">
+        <table>
+          <thead>
+            <tr>
+              <th>Date</th>
+              <th>Expense</th>
+              <th>Category</th>
+              <th>Paid by</th>
+              <th className="num">Total</th>
+              <th>Split status</th>
+              <th>Comments</th>
+              <th>Actions</th>
+            </tr>
+          </thead>
+          <tbody>
+            {filteredExpenses.map(expense => (
+              <tr key={expense.expense_id}>
+                <td>{fmtDate(expense.expense_date)}</td>
+                <td>{expense.description}</td>
+                <td>{expense.category}</td>
+                <td>{expense.paid_by_name}</td>
+                <td className="num">{money(expense.total_amount)}</td>
+                <td>
+                  <Badge kind={SPLIT[expense.split_status]}>
+                    {expense.split_status}
+                  </Badge>
+                </td>
+                <td>
+                  {Number(expense.comment_count) > 0 ? (
+                    <>
+                      💬 {expense.comment_count}{' '}
+                      {Number(expense.concern_count) > 0 && (
+                        <Badge kind="warning">⚠ {expense.concern_count}</Badge>
+                      )}
+                    </>
+                  ) : (
+                    <span className="sub">—</span>
+                  )}
+                </td>
+                <td>
+                  <button
+                    className="btn sm out"
+                    onClick={() => onView(expense)}
+                  >
+                    View
+                  </button>
+                </td>
+              </tr>
+            ))}
+            {expenses && filteredExpenses.length === 0 && (
+              <tr>
+                <td colSpan={8} className="empty">
+                  No expenses found.
+                </td>
+              </tr>
+            )}
+          </tbody>
+        </table>
+      </div>
+
+      <span className="sub">
+        Showing {filteredExpenses.length} expense(s)
+      </span>
+    </>
+  )
 }
 
 export function Expenses({ me, start }) {
-  const hid = me.household_id
+  const householdId = me.household_id
   const [view, setView] = useState(start === 'add' ? 'add' : 'list')
-  const [q, setQ] = useState(''), [cat, setCat] = useState(''), [month, setMonth] = useState('')
-  let qs = ''
-  if (cat) qs += `&category=${encodeURIComponent(cat)}`
-  if (month) { const [y, m] = month.split('-'); qs += `&from=${month}-01&to=${month}-${String(new Date(y, m, 0).getDate()).padStart(2, '0')}` }
-  const [exp, reload] = useLoad(`/households/${hid}/expenses?${qs.slice(1)}`)
-  const [mem] = useLoad(`/households/${hid}/members`), [bal, reloadBal] = useLoad(`/households/${hid}/balances`)
-  const refresh = () => { reload(); reloadBal() }
-  if (view === 'add') return mem ? <AddExpense me={me} mem={mem} onDone={ok => { setView('list'); ok !== false && refresh() }} /> : <p>Loading…</p>
-  if (typeof view === 'object') return <ExpenseDetail me={me} x={view} onBack={() => { setView('list'); refresh() }} onChange={refresh} />
-  const rows = (exp || []).filter(x => (x.description + x.category).toLowerCase().includes(q.toLowerCase()))
-  return (<>
-    <PageHeader title="Expenses" sub="Record, categorize and split shared bills" action={<button className="btn" onClick={() => setView('add')}>+ Add Expense</button>} />
-    <div className="card pad" style={{ padding: 16 }}><b>Who owes whom</b>
-      {!bal || bal.length === 0 ? <div className="sub" style={{ marginTop: 6 }}>All settled up.</div> :
-        <ul style={{ margin: '8px 0 0', paddingLeft: 18 }}>{bal.map((b, i) => <li key={i}><b>{b.debtor}</b> owes <b>{b.creditor}</b> {money(b.amount)}</li>)}</ul>}</div>
-    <div className="filters"><input className="grow" placeholder="Search expenses…" value={q} onChange={e => setQ(e.target.value)} />
-      <select value={cat} onChange={e => setCat(e.target.value)}><option value="">All categories</option>{CATS.map(c => <option key={c}>{c}</option>)}</select>
-      <input type="month" value={month} onChange={e => setMonth(e.target.value)} /></div>
-    <div className="card tbl"><table><thead><tr><th>Date</th><th>Expense</th><th>Category</th><th>Paid by</th><th className="num">Total</th><th>Split status</th><th>Comments</th><th>Actions</th></tr></thead><tbody>
-      {rows.map(x => <tr key={x.expense_id}><td>{fmtDate(x.expense_date)}</td><td>{x.description}</td><td>{x.category}</td><td>{x.paid_by_name}</td>
-        <td className="num">{money(x.total_amount)}</td><td><Badge kind={SPLIT[x.split_status]}>{x.split_status}</Badge></td>
-        <td>{Number(x.comment_count) > 0 ? <>💬 {x.comment_count} {Number(x.concern_count) > 0 && <Badge kind="warning">⚠ {x.concern_count}</Badge>}</> : <span className="sub">—</span>}</td>
-        <td><button className="btn sm out" onClick={() => setView(x)}>View</button></td></tr>)}
-      {exp && rows.length === 0 && <tr><td colSpan={8} className="empty">No expenses found.</td></tr>}</tbody></table></div>
-    <span className="sub">Showing {rows.length} expense(s)</span></>)
+  const [search, setSearch] = useState('')
+  const [category, setCategory] = useState('')
+  const [month, setMonth] = useState('')
+
+  const query = buildExpenseQuery(category, month)
+  const [expenses, reloadExpenses] = useLoad(
+    `/households/${householdId}/expenses?${query}`,
+  )
+  const [members] = useLoad(`/households/${householdId}/members`)
+  const [balances, reloadBalances] = useLoad(
+    `/households/${householdId}/balances`,
+  )
+
+  const refreshExpenses = () => {
+    reloadExpenses()
+    reloadBalances()
+  }
+
+  if (view === 'add') {
+    if (!members) {
+      return <p>Loading…</p>
+    }
+
+    return (
+      <AddExpense
+        me={me}
+        members={members}
+        onDone={saved => {
+          setView('list')
+          if (saved !== false) {
+            refreshExpenses()
+          }
+        }}
+      />
+    )
+  }
+
+  if (typeof view === 'object') {
+    return (
+      <ExpenseDetail
+        me={me}
+        expense={view}
+        onBack={() => {
+          setView('list')
+          refreshExpenses()
+        }}
+        onChange={refreshExpenses}
+      />
+    )
+  }
+
+  return (
+    <ExpenseList
+      expenses={expenses}
+      balances={balances}
+      search={search}
+      category={category}
+      month={month}
+      onSearch={setSearch}
+      onCategory={setCategory}
+      onMonth={setMonth}
+      onAdd={() => setView('add')}
+      onView={setView}
+    />
+  )
 }
