@@ -1,5 +1,5 @@
 import { useState } from 'react'
-import { api, Badge, CATS, field, fmtDate, fmtTime, initials, Modal, money, PageHeader, run, today, useLoad } from './shared'
+import { api, Badge, CATS, field, fmtDate, fmtTime, initials, Modal, money, PageHeader, run, SPLIT, today, useLoad } from './shared'
 
 const equalSplit = (total, ids) => {
   const cents = Math.round(Number(total || 0) * 100), n = ids.length || 1, base = Math.floor(cents / n), out = {}
