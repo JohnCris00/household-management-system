@@ -15,7 +15,7 @@ export const money = (n) =>
     minimumFractionDigits: 2,
     maximumFractionDigits: 2,
   })
-export const today = () => new Date().toISOString().slice(0, 10)
+export const today = () => new Date().toLocaleDateString('en-CA') // YYYY-MM-DD in local time
 export const fmtDate = (d) =>
   new Date(String(d).slice(0, 10) + 'T00:00:00').toLocaleDateString('en-US', {
     month: 'short',

@@ -3,17 +3,22 @@ import { api, money, today, fmtDate, fmtTime, initials } from './api'
 
 export function useLoad(path) {
   const [d, setD] = useState(null)
-  const load = useCallback(
-    () =>
-      api(path)
-        .then(setD)
-        .catch((e) => alert(e.message)),
-    [path],
-  )
+  const [tick, setTick] = useState(0)
   useEffect(() => {
-    load()
-  }, [load])
-  return [d, load]
+    let ignore = false
+    api(path)
+      .then((r) => {
+        if (!ignore) setD(r)
+      })
+      .catch((e) => {
+        if (!ignore) alert(e.message)
+      })
+    return () => {
+      ignore = true
+    }
+  }, [path, tick])
+  const reload = useCallback(() => setTick((t) => t + 1), [])
+  return [d, reload]
 }
 export const run = async (fn, after) => {
   try {
