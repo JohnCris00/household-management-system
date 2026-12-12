@@ -17,9 +17,12 @@ export function Chores({ me }) {
     [adding, setAdding] = useState(false)
   const [ch, reload] = useLoad(`/households/${hid}/chores?status=${tab}`),
     [mem] = useLoad(`/households/${hid}/members`)
-  const add = (e) => {
+   const add = (e) => {
     e.preventDefault()
-    const f = Object.fromEntries(new FormData(e.target))
+    const f = {
+      ...Object.fromEntries(new FormData(e.target)),
+      householdId: hid,
+    }
     run(
       () => api('/chores', 'POST', f),
       () => {
