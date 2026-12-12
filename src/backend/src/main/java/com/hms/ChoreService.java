@@ -24,11 +24,18 @@ public class ChoreService {
             : db.queryForList(query, householdId);
     }
 
-    public Map<String, Object> create(Map<String, Object> body) {
+        public Map<String, Object> create(Map<String, Object> body) {
+            long householdId = ApiSupport.longId(body.get("householdId"));
+            long assignee = ApiSupport.longId(body.get("assignedTo"));
+            Integer inHousehold = db.queryForObject(
+                "select count(*) from member where member_id=? and household_id=?",
+                Integer.class, assignee, householdId);
+            if (inHousehold == null || inHousehold == 0) {
+                throw ApiSupport.bad("Assignee is not a member of this household");
+        }
         Long id = db.queryForObject(
             "insert into chore(title,assigned_to,due_date) values(?,?,?) returning chore_id",
-            Long.class, ApiSupport.text(body.get("title")),
-            ApiSupport.longId(body.get("assignedTo")),
+            Long.class, ApiSupport.text(body.get("title")), assignee,
             ApiSupport.date(body.get("dueDate")));
         return Map.of("chore_id", id);
     }
