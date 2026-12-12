@@ -761,3 +761,6 @@ textarea:focus {
     padding: 14px 16px;
   }
 }
+a.nav {
+  text-decoration: none;
+}

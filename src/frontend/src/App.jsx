@@ -1,4 +1,14 @@
 import { useState } from 'react'
+import {
+  BrowserRouter,
+  Routes,
+  Route,
+  NavLink,
+  Navigate,
+  Link,
+  useNavigate,
+  useLocation,
+} from 'react-router-dom'
 import { Auth } from './Auth'
 import { Dashboard } from './Dashboard'
 import { Expenses } from './Expenses'
@@ -7,25 +17,36 @@ import { Inventory } from './Inventory'
 import { Members } from './Members'
 import { initials } from './shared'
 
-/* ---------------- Shell ---------------- */
+/* ---------------- Routes ---------------- */
 const TABS = { Dashboard, Expenses, Chores, Inventory, Members }
-export default function App() {
-  const [me, setMe] = useState(() =>
-    JSON.parse(localStorage.getItem('hms') || 'null'),
+const pathOf = (name) => '/' + name.toLowerCase()
+
+function NotFound() {
+  return (
+    <div className="card pad">
+      <h2>Page not found</h2>
+      <p className="sub">That address doesn't match any page in HMS.</p>
+      <Link className="btn" to="/dashboard">
+        Back to Dashboard
+      </Link>
+    </div>
   )
-  const [nav, setNav] = useState({ tab: 'Dashboard', start: null })
-  const login = (m) => {
-    localStorage.setItem('hms', JSON.stringify(m))
-    setMe(m)
-  }
+}
+
+/* ---------------- Shell (only shown when logged in) ---------------- */
+function Shell({ me, onLogout }) {
+  const navigate = useNavigate()
+  const { pathname, state, key } = useLocation()
+  // Same go(tab, start) signature the pages already use, now backed by the router.
+  const go = (tab, start = null) => navigate(pathOf(tab), { state: { start } })
+  const start = state?.start ?? null
+  const current =
+    Object.keys(TABS).find((t) => pathOf(t) === pathname) || 'Not found'
   const logout = () => {
-    localStorage.removeItem('hms')
-    setMe(null)
-    setNav({ tab: 'Dashboard', start: null })
+    onLogout()
+    navigate('/')
   }
-  const go = (tab, start = null) => setNav({ tab, start })
-  if (!me) return <Auth onAuth={login} />
-  const Tab = TABS[nav.tab]
+
   return (
     <div className="shell">
       <aside className="side" aria-label="Main navigation">
@@ -34,22 +55,21 @@ export default function App() {
           <span>Household Management System</span>
         </div>
         {Object.keys(TABS).map((t) => (
-          <button
+          <NavLink
             key={t}
+            to={pathOf(t)}
             title={t}
             aria-label={t}
-            aria-current={t === nav.tab ? 'page' : undefined}
-            className={'nav' + (t === nav.tab ? ' on' : '')}
-            onClick={() => go(t)}
+            className={({ isActive }) => 'nav' + (isActive ? ' on' : '')}
           >
             <i />
             <span>{t}</span>
-          </button>
+          </NavLink>
         ))}
       </aside>
       <div className="main">
         <div className="top">
-          <span className="crumb">{nav.tab}</span>
+          <span className="crumb">{current}</span>
           <div className="user">
             <div className="av">{initials(me.full_name)}</div>
             <span className="user-name">{me.full_name}</span>
@@ -59,9 +79,41 @@ export default function App() {
           </div>
         </div>
         <div className="content">
-          <Tab key={nav.tab + nav.start} me={me} go={go} start={nav.start} />
+          <Routes>
+            <Route path="/" element={<Navigate to="/dashboard" replace />} />
+            {Object.entries(TABS).map(([name, Tab]) => (
+              // key={key} remounts the page on every navigation, like the old key={tab + start}
+              <Route
+                key={name}
+                path={pathOf(name)}
+                element={<Tab key={key} me={me} go={go} start={start} />}
+              />
+            ))}
+            <Route path="*" element={<NotFound />} />
+          </Routes>
         </div>
       </div>
     </div>
+  )
+}
+
+/* ---------------- App ---------------- */
+export default function App() {
+  const [me, setMe] = useState(() =>
+    JSON.parse(localStorage.getItem('hms') || 'null'),
+  )
+  const login = (m) => {
+    localStorage.setItem('hms', JSON.stringify(m))
+    setMe(m)
+  }
+  const logout = () => {
+    localStorage.removeItem('hms')
+    setMe(null)
+  }
+  if (!me) return <Auth onAuth={login} />
+  return (
+    <BrowserRouter>
+      <Shell me={me} onLogout={logout} />
+    </BrowserRouter>
   )
 }
